@@ -824,7 +824,7 @@ class CockpitLayoutTest(unittest.TestCase):
                 ("bind-key", "q", "kill-session", "-t", "mux15"),
                 ("bind-key", "a", "run-shell", f"{cockpit.FOCUS_SIDEBAR} agents"),
                 ("bind-key", "s", "run-shell", f"{cockpit.FOCUS_SIDEBAR} sessions"),
-                ("bind-key", "+", "run-shell", f"{cockpit.FOCUS_SIDEBAR} add"),
+                ("bind-key", "+", "run-shell", "-b", cockpit._mux15_command("add-session")),
                 ("bind-key", "r", "run-shell", f"{cockpit.FOCUS_SIDEBAR} remove"),
                 ("bind-key", "x", "run-shell", f"{cockpit.FOCUS_SIDEBAR} kill"),
                 ("bind-key", "j", "run-shell", f"{cockpit.FOCUS_SIDEBAR} alert"),
@@ -888,24 +888,17 @@ class CockpitLayoutTest(unittest.TestCase):
             ],
         )
 
-    def test_focus_sidebar_add_opens_session_menu(self):
+    def test_focus_sidebar_add_opens_add_session_popup(self):
         with (
             patch.object(cockpit, "ensure_config"),
-            patch.object(cockpit, "ensure_cockpit"),
-            patch.object(cockpit, "_option", return_value="%7"),
+            patch.object(cockpit, "ensure_cockpit") as ensure_cockpit,
+            patch.object(cockpit, "add_session", return_value=0) as add_session,
             patch.object(cockpit.tmux, "tmux") as tmux_call,
         ):
-            with patch.object(cockpit, "expand_sidebar") as expand:
-                cockpit.focus_sidebar("add")
-            expand.assert_called_once_with()
-
-        self.assertEqual(
-            tmux_call.call_args_list,
-            [
-                unittest.mock.call("select-pane", "-t", "%7"),
-                unittest.mock.call("send-keys", "-t", "%7", "F11"),
-            ],
-        )
+            self.assertEqual(cockpit.focus_sidebar("add"), 0)
+        ensure_cockpit.assert_called_once_with()
+        add_session.assert_called_once_with()
+        tmux_call.assert_not_called()
 
     def test_focus_sidebar_injects_distinct_action_keys_after_recreation(self):
         for region, injected_key in (("remove", "F8"), ("kill", "F9")):
@@ -1380,7 +1373,7 @@ class CockpitLayoutTest(unittest.TestCase):
 
         self.assertIn("C-x a  focus/open Agents", command)
         self.assertIn("C-x s  focus/open Sessions", command)
-        self.assertIn("C-x +  add session", command)
+        self.assertIn("C-x +  manage sessions and hosts", command)
         self.assertIn("C-x r  remove active session", command)
         self.assertIn("C-x x  kill and remove active session", command)
         self.assertIn("C-x j  jump to first agent needing attention", command)
@@ -1417,7 +1410,7 @@ class CockpitLayoutTest(unittest.TestCase):
         self.assertNotIn("r      refresh", command)
         self.assertIn("C-x d  detach cockpit", command)
         self.assertIn("C-x a  restart/focus Agents", command)
-        self.assertIn("C-x +  open Add session menu", command)
+        self.assertIn("C-x +  manage sessions and hosts", command)
         self.assertTrue(command.endswith("; exec tail -f /dev/null"))
         self.assertNotIn("exec sh", command)
 
@@ -2881,7 +2874,7 @@ class CockpitKeybindingTest(unittest.TestCase):
             cmd = cockpit.help_command("C-x", custom, sidebar)
         self.assertIn("C-x C-a  focus/open Agents", cmd)
         self.assertIn("C-x C-b  focus/open Sessions", cmd)
-        self.assertIn("C-x C-c  add session", cmd)
+        self.assertIn("C-x C-c  manage sessions and hosts", cmd)
         self.assertIn("C-x C-d  remove active", cmd)
         self.assertIn("C-x C-e  kill", cmd)
         self.assertIn("C-x C-f  jump", cmd)
